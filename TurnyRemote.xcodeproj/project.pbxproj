@@ -6,19 +6,83 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		5E7F8BE63004F60C008200EE /* TurnyWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 5E7F8BDC3004F609008200EE /* TurnyWatch Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		5E80397C300B7C47006A81E1 /* Untitled.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E80397B300B7C45006A81E1 /* Untitled.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5E7F8BE43004F60C008200EE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5EA579852FFEE5D400FDF6E6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5E7F8BDB3004F609008200EE;
+			remoteInfo = "TurnyWatch Watch App";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5E7F8BEB3004F60C008200EE /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				5E7F8BE63004F60C008200EE /* TurnyWatch Watch App.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
-		5EA5798D2FFEE5D400FDF6E6 /* TurnyRemote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TurnyRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5E7F8BDC3004F609008200EE /* TurnyWatch Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "TurnyWatch Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		5E7F8BE73004F60C008200EE /* TurnyRemote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; name = TurnyRemote.app; path = "/Users/ambajorat/apps/TurnyRemote/build/Debug-iphoneos/TurnyRemote.app"; sourceTree = "<absolute>"; };
+		5E80397B300B7C45006A81E1 /* Untitled.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Untitled.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5E7F8B5130001B2E008200EE /* Exceptions for "TurnyRemote" folder in "TurnyRemote" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 5EA5798C2FFEE5D400FDF6E6 /* TurnyRemote */;
+		};
+		5E7F8C6930057FB0008200EE /* Exceptions for "TurnyRemote" folder in "TurnyWatch Watch App" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				TurnyBLE.swift,
+			);
+			target = 5E7F8BDB3004F609008200EE /* TurnyWatch Watch App */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		5E7F8BDD3004F609008200EE /* TurnyWatch Watch App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "TurnyWatch Watch App";
+			sourceTree = "<group>";
+		};
 		5EA5798F2FFEE5D400FDF6E6 /* TurnyRemote */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5E7F8B5130001B2E008200EE /* Exceptions for "TurnyRemote" folder in "TurnyRemote" target */,
+				5E7F8C6930057FB0008200EE /* Exceptions for "TurnyRemote" folder in "TurnyWatch Watch App" target */,
+			);
 			path = TurnyRemote;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		5E7F8BD93004F609008200EE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		5EA5798A2FFEE5D400FDF6E6 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -33,21 +97,37 @@
 			isa = PBXGroup;
 			children = (
 				5EA5798F2FFEE5D400FDF6E6 /* TurnyRemote */,
-				5EA5798E2FFEE5D400FDF6E6 /* Products */,
+				5E7F8BDC3004F609008200EE /* TurnyWatch Watch App.app */,
+				5E7F8BDD3004F609008200EE /* TurnyWatch Watch App */,
+				5E80397B300B7C45006A81E1 /* Untitled.swift */,
 			);
-			sourceTree = "<group>";
-		};
-		5EA5798E2FFEE5D400FDF6E6 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				5EA5798D2FFEE5D400FDF6E6 /* TurnyRemote.app */,
-			);
-			name = Products;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		5E7F8BDB3004F609008200EE /* TurnyWatch Watch App */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5E7F8BE83004F60C008200EE /* Build configuration list for PBXNativeTarget "TurnyWatch Watch App" */;
+			buildPhases = (
+				5E7F8BD83004F609008200EE /* Sources */,
+				5E7F8BD93004F609008200EE /* Frameworks */,
+				5E7F8BDA3004F609008200EE /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5E7F8BDD3004F609008200EE /* TurnyWatch Watch App */,
+			);
+			name = "TurnyWatch Watch App";
+			packageProductDependencies = (
+			);
+			productName = "TurnyWatch Watch App";
+			productReference = 5E7F8BDC3004F609008200EE /* TurnyWatch Watch App.app */;
+			productType = "com.apple.product-type.application";
+		};
 		5EA5798C2FFEE5D400FDF6E6 /* TurnyRemote */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 5EA579982FFEE5D600FDF6E6 /* Build configuration list for PBXNativeTarget "TurnyRemote" */;
@@ -55,10 +135,12 @@
 				5EA579892FFEE5D400FDF6E6 /* Sources */,
 				5EA5798A2FFEE5D400FDF6E6 /* Frameworks */,
 				5EA5798B2FFEE5D400FDF6E6 /* Resources */,
+				5E7F8BEB3004F60C008200EE /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				5E7F8BE53004F60C008200EE /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				5EA5798F2FFEE5D400FDF6E6 /* TurnyRemote */,
@@ -67,7 +149,7 @@
 			packageProductDependencies = (
 			);
 			productName = TurnyRemote;
-			productReference = 5EA5798D2FFEE5D400FDF6E6 /* TurnyRemote.app */;
+			productReference = 5E7F8BE73004F60C008200EE /* TurnyRemote.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -80,6 +162,9 @@
 				LastSwiftUpdateCheck = 2660;
 				LastUpgradeCheck = 2660;
 				TargetAttributes = {
+					5E7F8BDB3004F609008200EE = {
+						CreatedOnToolsVersion = 26.6;
+					};
 					5EA5798C2FFEE5D400FDF6E6 = {
 						CreatedOnToolsVersion = 26.6;
 					};
@@ -95,16 +180,24 @@
 			mainGroup = 5EA579842FFEE5D400FDF6E6;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
-			productRefGroup = 5EA5798E2FFEE5D400FDF6E6 /* Products */;
+			productRefGroup = 5EA579842FFEE5D400FDF6E6;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				5EA5798C2FFEE5D400FDF6E6 /* TurnyRemote */,
+				5E7F8BDB3004F609008200EE /* TurnyWatch Watch App */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		5E7F8BDA3004F609008200EE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		5EA5798B2FFEE5D400FDF6E6 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -115,16 +208,100 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		5EA579892FFEE5D400FDF6E6 /* Sources */ = {
+		5E7F8BD83004F609008200EE /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5EA579892FFEE5D400FDF6E6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5E80397C300B7C47006A81E1 /* Untitled.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		5E7F8BE53004F60C008200EE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5E7F8BDB3004F609008200EE /* TurnyWatch Watch App */;
+			targetProxy = 5E7F8BE43004F60C008200EE /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		5E7F8BE93004F60C008200EE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = GDYQYL67XG;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = TurnyWatch;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = de.bajorat.turnyremote.TurnyRemote;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = de.bajorat.turnyremote.TurnyRemote.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.5;
+			};
+			name = Debug;
+		};
+		5E7F8BEA3004F60C008200EE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = GDYQYL67XG;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = TurnyWatch;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = de.bajorat.turnyremote.TurnyRemote;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = de.bajorat.turnyremote.TurnyRemote.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.5;
+			};
+			name = Release;
+		};
 		5EA579962FFEE5D600FDF6E6 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -256,11 +433,15 @@
 				DEVELOPMENT_TEAM = GDYQYL67XG;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TurnyRemote/Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.travel";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Wird benötigt um den Turny Evo Sitz zu steuern.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleDarkContent;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -288,11 +469,15 @@
 				DEVELOPMENT_TEAM = GDYQYL67XG;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TurnyRemote/Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.travel";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Wird benötigt um den Turny Evo Sitz zu steuern.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleDarkContent;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -313,6 +498,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		5E7F8BE83004F60C008200EE /* Build configuration list for PBXNativeTarget "TurnyWatch Watch App" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E7F8BE93004F60C008200EE /* Debug */,
+				5E7F8BEA3004F60C008200EE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		5EA579882FFEE5D400FDF6E6 /* Build configuration list for PBXProject "TurnyRemote" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
