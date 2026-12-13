@@ -4,6 +4,7 @@ import CoreBluetooth
 struct ContentView: View {
     @StateObject private var ble = TurnyBLEManager()
     @State private var showLog = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var isConnected: Bool { ble.connState == .connected }
 
@@ -82,7 +83,7 @@ struct ContentView: View {
 
                     Spacer()
 
-                    Text("designed by andré m. bajorat  ·  build 64")
+                    Text("designed by andré m. bajorat  ·  build 70")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundColor(Color(UIColor.label))
                         .kerning(0.3)
@@ -135,6 +136,7 @@ struct ContentView: View {
             }
         }
         .onAppear { ble.checkPendingCommand() }
+        .onChange(of: scenePhase) { _, phase in ble.scenePhaseChanged(phase) }
     }
 
     func moveCard(label: String, icon: String, dir: _MoveDir) -> some View {
@@ -207,6 +209,7 @@ struct ContentView: View {
     }
 
     func showLastLog() {
+        ble.flushLogs()
         let text = ble.logLines.suffix(50).joined(separator: "\n")
         let alert = UIAlertController(title: "Letzter Log", message: text, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Teilen", style: .default) { _ in self.shareLog() })
@@ -218,6 +221,7 @@ struct ContentView: View {
     }
 
     func shareLog() {
+        ble.flushLogs()
         let text = ble.logLines.joined(separator: "\n")
         let av = UIActivityViewController(activityItems: [text], applicationActivities: nil)
         if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,

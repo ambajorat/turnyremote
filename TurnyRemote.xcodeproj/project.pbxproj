@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		5E7F8BE63004F60C008200EE /* TurnyWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 5E7F8BDC3004F609008200EE /* TurnyWatch Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		5E80397C300B7C47006A81E1 /* Untitled.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E80397B300B7C45006A81E1 /* Untitled.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -37,8 +36,7 @@
 
 /* Begin PBXFileReference section */
 		5E7F8BDC3004F609008200EE /* TurnyWatch Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "TurnyWatch Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		5E7F8BE73004F60C008200EE /* TurnyRemote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; name = TurnyRemote.app; path = "/Users/ambajorat/apps/TurnyRemote/build/Debug-iphoneos/TurnyRemote.app"; sourceTree = "<absolute>"; };
-		5E80397B300B7C45006A81E1 /* Untitled.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Untitled.swift; sourceTree = "<group>"; };
+		5E7F8BE73004F60C008200EE /* TurnyRemote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TurnyRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -99,7 +97,7 @@
 				5EA5798F2FFEE5D400FDF6E6 /* TurnyRemote */,
 				5E7F8BDC3004F609008200EE /* TurnyWatch Watch App.app */,
 				5E7F8BDD3004F609008200EE /* TurnyWatch Watch App */,
-				5E80397B300B7C45006A81E1 /* Untitled.swift */,
+				5E7F8BE73004F60C008200EE /* TurnyRemote.app */,
 			);
 			sourceTree = "<group>";
 		};
@@ -219,7 +217,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5E80397C300B7C47006A81E1 /* Untitled.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

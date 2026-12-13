@@ -263,29 +263,62 @@ class TurnyBLEManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     private var rxChar: CBCharacteristic?
     private var writeType: CBCharacteristicWriteType = .withoutResponse
     private var seq: UInt8 = 1
-    private var sendTimer: Timer?
+    // Ein Timer für Bewegung (70 ms) bzw. Keepalive (50 ms).
+    // Läuft im RunLoop-Modus .common → pausiert NICHT bei Scrollen, Gesten oder Banner-Animationen.
+    private var tickTimer: Timer?
     private var resumeDir: MoveDir = .none  // direction to resume after reconnect
     @Published var sessionStart: Date? = nil
     @Published var reconnectCount: Int = 0
     @Published var seatPosition: Double = 0.5  // 0.0 = rein, 1.0 = raus (zeitbasiert)
-    // Diagnose (für Watch-Anzeige)
+    // Diagnose (für Watch-Anzeige) – intern gezählt, 2×/s in die UI gespiegelt
     @Published var diagServices = 0
     @Published var diagChars = 0
     @Published var diagSent = 0        // gesendete Bewegungspakete
     @Published var diagRecv = 0        // empfangene Antworten
     @Published var diagWriteType = "-"
+    private var sentCount = 0
+    private var recvCount = 0
+    private var dropCount = 0          // wegen vollem BLE-Puffer verschobene Pakete
     private var positionTimer: Timer?
+    private var positionLastTick = Date()
     private let fullTravelTime: Double = 55.0  // Sekunden für komplette Fahrt
-    private var keepaliveTimer: Timer?
+    private var scanTimeout: DispatchWorkItem?
+    private var reconnectFallback: DispatchWorkItem?
+    private var everConnected = false
 
     private var initDone = false
+
+    // Logging: gepuffert, alle 0,5 s gebündelt (Datei auf Hintergrund-Queue)
+    private var fileBuffer: [String] = []
+    private var uiBuffer: [String] = []
+    private var flushTimer: Timer?
+    private let maxUILines = 300
+    private static let logQueue = DispatchQueue(label: "de.bajorat.turnyremote.log", qos: .utility)
+    private static let timeFormatter: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"; return f
+    }()
+
+    #if os(iOS)
+    private var bgTask: UIBackgroundTaskIdentifier = .invalid
+    #endif
 
     enum ConnState { case disconnected, scanning, connecting, connected }
     typealias MoveDir = _MoveDir
 
+    // iOS verbindet nach einem Abbruch selbst neu – auch wenn die App gerade eingefroren ist (iOS 17+/watchOS 10+)
+    private let connectOptions: [String: Any] = [CBConnectPeripheralOptionEnableAutoReconnect: true]
+
     override init() {
         super.init()
         central = CBCentralManager(delegate: self, queue: nil, options: [CBCentralManagerOptionRestoreIdentifierKey: "de.bajorat.turnyremote"])
+        flushTimer = makeTimer(0.5) { [weak self] in self?.flushLogs() }
+    }
+
+    private func makeTimer(_ interval: TimeInterval, _ block: @escaping () -> Void) -> Timer {
+        let t = Timer(timeInterval: interval, repeats: true) { _ in block() }
+        t.tolerance = 0.005
+        RunLoop.main.add(t, forMode: .common)
+        return t
     }
 
     // Pending command from widget (via App Group)
@@ -312,23 +345,56 @@ class TurnyBLEManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     private var wantToConnect = false
     private var userDisconnected = false
 
-    func connect() {
+    func connect(scanOnly: Bool = false) {
         wantToConnect = true
         userDisconnected = false
         guard central.state == .poweredOn else {
             addLog("Bluetooth startet…")
             return  // wird nachgeholt sobald Bluetooth bereit ist
         }
+        guard connState == .disconnected else { return }  // läuft schon
+        // Bekannter Sitz: direkt verbinden statt suchen. Spart die Scan-Zeit
+        // (im Hintergrund oft mehrere Sekunden) – wichtig beim Reconnect nach Segment-Ende.
+        if !scanOnly, let id = UserDefaults.standard.string(forKey: "turnySeatID"), let uuid = UUID(uuidString: id),
+           let p = central.retrievePeripherals(withIdentifiers: [uuid]).first {
+            addLog("Verbinde direkt mit bekanntem Sitz…")
+            peripheral = p; p.delegate = self
+            connState = .connecting
+            central.connect(p, options: connectOptions)
+            scanTimeout?.cancel()
+            let w = DispatchWorkItem { [weak self] in
+                guard let self, self.connState == .connecting, !self.initDone, self.peripheral === p else { return }
+                self.addLog("Direktverbindung zu langsam – starte Suche.")
+                self.peripheral = nil
+                self.connState = .disconnected
+                self.central.cancelPeripheralConnection(p)
+                self.connect(scanOnly: true)
+            }
+            scanTimeout = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: w)
+            return
+        }
         connState = .scanning
         addLog("Suche BraAbi...")
         central.scanForPeripherals(withServices: [NUS_SERVICE], options: nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
-            if self.connState == .scanning {
-                self.central.stopScan()
-                self.connState = .disconnected
+        scanTimeout?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, self.connState == .scanning else { return }
+            self.central.stopScan()
+            self.connState = .disconnected
+            if self.wantToConnect && !self.userDisconnected {
+                // Sitz meldet sich nach der Endposition oft erst später wieder – weiter versuchen statt aufgeben
+                self.addLog("Nicht gefunden – versuche es weiter…")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                    guard let self, self.connState == .disconnected, self.wantToConnect, !self.userDisconnected else { return }
+                    self.connect()
+                }
+            } else {
                 self.addLog("Nicht gefunden — Pairing-Knopf drücken?")
             }
         }
+        scanTimeout = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: w)
     }
 
     func disconnect(byUser: Bool = false) {
@@ -341,6 +407,8 @@ class TurnyBLEManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         }
         // positionTimer läuft bei Auto-Reconnect weiter (Balken)
         stopTimers()
+        scanTimeout?.cancel(); reconnectFallback?.cancel()
+        if central.isScanning { central.stopScan() }
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         connState = .disconnected; peripheral = nil; rxChar = nil; initDone = false
         addLog(byUser ? "Getrennt (manuell)." : "Getrennt.")
@@ -354,10 +422,8 @@ class TurnyBLEManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         if positionTimer == nil {
             startPositionTimer(dir)
         }
-        sendTimer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { _ in
-            self.sendMovement(dir)
-        }
         sendMovement(dir)
+        tickTimer = makeTimer(0.07) { [weak self] in self?.sendMovement(dir) }
     }
 
 
@@ -368,23 +434,23 @@ class TurnyBLEManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     }
 
     // Zeitbasierte Positionsschätzung: rein → 0.0, raus → 1.0
+    // Rechnet mit echter vergangener Zeit, damit verzögerte Ticks den Balken nicht verfälschen.
     private func startPositionTimer(_ dir: MoveDir) {
-        positionTimer?.invalidate()
+        positionTimer?.invalidate(); positionTimer = nil
         guard dir == .in || dir == .out else { return }  // nur Rein/Raus
-        // Frischer Start: Balken auf gegenüberliegendes Ende setzen
         // .in (Raus-Button) fährt nach 1.0 → Start bei 0.0
         // .out (Rein-Button) fährt nach 0.0 → Start bei 1.0
-        DispatchQueue.main.async {
-            self.seatPosition = (dir == .in) ? 0.0 : 1.0
-        }
-        let step = 0.1 / fullTravelTime  // Fortschritt pro 0.1s
-        positionTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
-            DispatchQueue.main.async {
-                if dir == .in {
-                    self.seatPosition = min(1.0, self.seatPosition + step)
-                } else {
-                    self.seatPosition = max(0.0, self.seatPosition - step)
-                }
+        seatPosition = (dir == .in) ? 0.0 : 1.0
+        positionLastTick = Date()
+        positionTimer = makeTimer(0.1) { [weak self] in
+            guard let self else { return }
+            let now = Date()
+            let step = now.timeIntervalSince(self.positionLastTick) / self.fullTravelTime
+            self.positionLastTick = now
+            if dir == .in {
+                self.seatPosition = min(1.0, self.seatPosition + step)
+            } else {
+                self.seatPosition = max(0.0, self.seatPosition - step)
             }
         }
     }
@@ -394,15 +460,98 @@ class TurnyBLEManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         moving = .none
         Haptic.light()
         sendMovement(.none)
-        keepaliveTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
-            if self.moving == .none && self.initDone { self.sendMovement(.none) }
+        startKeepalive()
+    }
+
+    private func startKeepalive() {
+        stopTimers()
+        tickTimer = makeTimer(0.05) { [weak self] in
+            guard let self, self.moving == .none, self.initDone else { return }
+            self.sendMovement(.none)
         }
     }
 
-    private func stopTimers() {
-        sendTimer?.invalidate(); sendTimer = nil
-        keepaliveTimer?.invalidate(); keepaliveTimer = nil
+    // Nach (Re-)Init: läuft bereits eine Bewegung, Bewegungspakete senden – sonst Keepalive.
+    private func restartTicker() {
+        guard moving != .none else { startKeepalive(); return }
+        let dir = moving
+        stopTimers()
+        sendMovement(dir)
+        tickTimer = makeTimer(0.07) { [weak self] in self?.sendMovement(dir) }
     }
+
+    private func stopTimers() {
+        tickTimer?.invalidate(); tickTimer = nil
+    }
+
+    /// Hängende Suche/Verbindung abbrechen und frisch verbinden – wie „Trennen“ + „Verbinden“ von Hand.
+    private func restartConnection() {
+        if connState != .disconnected { addLog("Verbindung hängt – neu verbinden.") }
+        scanTimeout?.cancel(); reconnectFallback?.cancel()
+        if central.isScanning { central.stopScan() }
+        if let p = peripheral, connState != .disconnected { central.cancelPeripheralConnection(p) }
+        peripheral = nil; rxChar = nil
+        initDone = false; initStarted = false; initIndex = 0
+        connState = .disconnected
+        connect()
+    }
+
+    // MARK: App-Lebenszyklus (vom View per scenePhase aufgerufen)
+
+    func scenePhaseChanged(_ phase: ScenePhase) {
+        switch phase {
+        case .active:
+            addLog("App aktiv.")
+            #if os(iOS)
+            endBackgroundTask()
+            #endif
+            if wantToConnect && !userDisconnected && connState != .connected {
+                // Läuft gerade die Anmeldung beim Sitz, nicht dazwischenfunken
+                if connState == .connecting && initStarted {
+                    // nichts tun
+                } else {
+                    restartConnection()
+                }
+            }
+            checkPendingCommand()
+        case .inactive:
+            addLog("App inaktiv (Kontrollzentrum/Mitteilungen/Anruf).")
+        case .background:
+            // Fahrt läuft im Hintergrund weiter (Background-Task hält Timer ~30 s am Leben)
+            addLog(moving != .none ? "App im Hintergrund – Fahrt läuft weiter." : "App im Hintergrund – Keepalive läuft weiter.")
+            #if os(iOS)
+            beginBackgroundTask()
+            #endif
+            flushLogs()
+        @unknown default:
+            break
+        }
+    }
+
+    #if os(iOS)
+    // Hält Keepalive ~30 s nach einem App-Wechsel am Leben, damit der Sitz nicht trennt
+    private func beginBackgroundTask() {
+        guard bgTask == .invalid else { return }
+        bgTask = UIApplication.shared.beginBackgroundTask(withName: "TurnyKeepalive") { [weak self] in
+            guard let self else { return }
+            // iOS friert die App gleich ein → Fahrt sauber beenden statt Pakete abreißen zu lassen
+            if self.moving != .none {
+                self.resumeDir = .none
+                self.fullStop()
+                self.addLog("Hintergrundzeit abgelaufen – Fahrt gestoppt.")
+            }
+            self.addLog("Hintergrundzeit abgelaufen – Sitz trennt ggf., Reconnect bei Rückkehr.")
+            self.flushLogs()
+            self.endBackgroundTask()
+        }
+    }
+
+    private func endBackgroundTask() {
+        guard bgTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(bgTask)
+        bgTask = .invalid
+    }
+    #endif
 
     private func tableFor(_ dir: MoveDir) -> [(UInt8, UInt8)] {
         switch dir {
@@ -416,7 +565,14 @@ class TurnyBLEManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
 
     private func sendMovement(_ dir: MoveDir) {
         guard initDone else { return }
-        guard let rx = rxChar, let p = peripheral else { return }
+        guard let rx = rxChar, let p = peripheral, p.state == .connected else { return }
+        // Puffer voll (z. B. Funk kurz durch Mitteilung/Watch-Sync belegt): Paket NICHT verwerfen lassen,
+        // sondern beim nächsten Tick mit derselben seq senden → keine Lücke in der Sequenz.
+        if writeType == .withoutResponse && !p.canSendWriteWithoutResponse {
+            dropCount += 1
+            if dropCount % 20 == 1 { addLog("⚠︎ BLE-Puffer voll – Paket verschoben (\(dropCount)×)") }
+            return
+        }
         let tbl = tableFor(dir)
         let idx = Int(seq)  // tables have 256 entries, indexed directly by seq
         let (m1, m2) = tbl[idx]
@@ -430,8 +586,10 @@ class TurnyBLEManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         }
         let pkt = Data([0x0d, m1, m2, seq, 0x08, 0x63, 0x05, 0x00, 0x04, 0x00, 0x00, 0x00, dirByte])
         p.writeValue(pkt, for: rx, type: writeType)
-        if dirByte != 0x00 { DispatchQueue.main.async { self.diagSent += 1 } }
-        if dirByte != 0x00 { addLog("→ \(pkt.hex)") }
+        if dirByte != 0x00 {
+            sentCount += 1
+            addLog("→ \(pkt.hex)", ui: false)
+        }
         seq &+= 1
         if seq == 0xff { seq = 0x00 }  // 0xff überspringen, 0x00 ist gültig
     }
@@ -453,111 +611,240 @@ class TurnyBLEManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             addLog("Init fertig.")
             initDone = true
             seq = 0x01  // seq zurücksetzen nach Init
+            connState = .connected   // erst jetzt Tasten freigeben
             addLog("Bereit.")
-            keepaliveTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
-                if self.moving == .none && self.initDone { self.sendMovement(.none) }
-            }
+            restartTicker()
             // Widget-Befehl ausführen falls vorhanden
-            if self.pendingWidgetDir != .none {
-                let dir = self.pendingWidgetDir
-                self.pendingWidgetDir = .none
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    self.startMoving(dir)
+            if pendingWidgetDir != .none {
+                let dir = pendingWidgetDir
+                pendingWidgetDir = .none
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                    self?.startMoving(dir)
                 }
             }
-            // Haptic feedback bei Reconnect
-            if self.reconnectCount > 0 {
-                DispatchQueue.main.async {
-                    Haptic.medium()
-                }
+            // Reconnect zählen + Haptic
+            if everConnected {
+                reconnectCount += 1
+                Haptic.medium()
             }
+            everConnected = true
             // Resume movement nach kurzer Pause (neutrale Pakete aufbauen lassen)
-            if self.resumeDir != .none {
-                let dir = self.resumeDir
-                self.resumeDir = .none
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            if resumeDir != .none {
+                let dir = resumeDir
+                resumeDir = .none
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                    guard let self, self.initDone, self.moving == .none else { return }
                     self.startMoving(dir)
                 }
             }
             return
         }
         let pkt = initSequence[initIndex]
-        addLog("→ init[\(initIndex)]")
+        addLog("→ init[\(initIndex)]", ui: false)
         p.writeValue(pkt, for: rx, type: .withResponse)
     }
 
-    private static let logFileURL: URL = {
+    // MARK: Logging
+
+    static let logFileURL: URL = {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd"
         return docs.appendingPathComponent("turny-\(formatter.string(from: Date())).log")
     }()
 
-    private func addLog(_ msg: String) {
-        let t = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
-        let line = "\(t) \(msg)\n"
-        DispatchQueue.main.async { self.logLines.append("\(t) \(msg)") }
-        // Persist to file
-        if let data = line.data(using: .utf8) {
-            if FileManager.default.fileExists(atPath: Self.logFileURL.path) {
-                if let handle = try? FileHandle(forWritingTo: Self.logFileURL) {
-                    handle.seekToEndOfFile(); handle.write(data); try? handle.close()
-                }
+    /// ui: false → nur in die Datei (für hochfrequente Paket-Zeilen)
+    private func addLog(_ msg: String, ui: Bool = true) {
+        let line = "\(Self.timeFormatter.string(from: Date())) \(msg)"
+        fileBuffer.append(line)
+        if ui { uiBuffer.append(line) }
+    }
+
+    func flushLogs() {
+        if !uiBuffer.isEmpty {
+            logLines.append(contentsOf: uiBuffer)
+            uiBuffer.removeAll()
+            if logLines.count > maxUILines { logLines.removeFirst(logLines.count - maxUILines) }
+        }
+        if diagSent != sentCount { diagSent = sentCount }
+        if diagRecv != recvCount { diagRecv = recvCount }
+        guard !fileBuffer.isEmpty else { return }
+        let text = fileBuffer.joined(separator: "\n") + "\n"
+        fileBuffer.removeAll()
+        let url = Self.logFileURL
+        Self.logQueue.async {
+            guard let data = text.data(using: .utf8) else { return }
+            if let h = try? FileHandle(forWritingTo: url) {
+                defer { try? h.close() }
+                _ = try? h.seekToEnd()
+                try? h.write(contentsOf: data)
             } else {
-                try? data.write(to: Self.logFileURL)
+                try? data.write(to: url)
             }
         }
     }
 
+    private static func cbErrorName(_ code: Int) -> String {
+        switch code {
+        case 0:  return "unknown"
+        case 6:  return "connectionTimeout – Funk/Pakete fehlten"
+        case 7:  return "peripheralDisconnected – Sitz hat getrennt"
+        case 10: return "connectionFailed"
+        case 13: return "connectionLimitReached"
+        case 14: return "peerRemovedPairingInformation"
+        case 15: return "encryptionTimedOut"
+        default: return "CBError \(code)"
+        }
+    }
+
+    // MARK: CBCentralManagerDelegate
+
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        if central.state == .poweredOn && wantToConnect && connState != .connected {
+        let s: String
+        switch central.state {
+        case .poweredOn: s = "an"
+        case .poweredOff: s = "aus"
+        case .unauthorized: s = "nicht erlaubt"
+        case .unsupported: s = "nicht unterstützt"
+        case .resetting: s = "Reset"
+        default: s = "unbekannt"
+        }
+        addLog("Bluetooth: \(s)")
+        if central.state != .poweredOn {
+            stopTimers()
+            if moving != .none && !userDisconnected { resumeDir = moving }
+            moving = .none
+            connState = .disconnected
+            initDone = false; initStarted = false; initIndex = 0
+            rxChar = nil
+            return
+        }
+        if wantToConnect && connState == .disconnected {
             connect()
         }
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        addLog("Gefunden: \(peripheral.name ?? "?")")
+        let advName = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? "?"
+        let knownID = UserDefaults.standard.string(forKey: "turnySeatID")
+        guard advName.hasPrefix("BraAbi") || peripheral.identifier.uuidString == knownID else {
+            addLog("Ignoriere fremdes Gerät: \(advName) (RSSI \(RSSI))")
+            return   // weiter scannen
+        }
+        addLog("Gefunden: \(advName) (RSSI \(RSSI))")
+        UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: "turnySeatID")
         central.stopScan()
+        scanTimeout?.cancel()
         self.peripheral = peripheral; peripheral.delegate = self
         connState = .connecting
-        central.connect(peripheral, options: nil)
+        central.connect(peripheral, options: connectOptions)
+        // Hängt der Verbindungsaufbau, nach 10 s neu versuchen
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, self.connState == .connecting, !self.initDone,
+                  let p = self.peripheral, p === peripheral else { return }
+            self.addLog("Verbindungsaufbau hängt – neuer Versuch.")
+            self.peripheral = nil
+            self.connState = .disconnected
+            self.central.cancelPeripheralConnection(p)
+            self.connect()
+        }
+        scanTimeout = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: w)
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        reconnectFallback?.cancel()
+        scanTimeout?.cancel()
+        self.peripheral = peripheral; peripheral.delegate = self
+        connState = .connecting
         addLog("Verbunden."); peripheral.discoverServices([NUS_SERVICE])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        connState = .disconnected; addLog("Fehlgeschlagen.")
+        let code = (error as NSError?)?.code ?? -1
+        connState = .disconnected; addLog("Fehlgeschlagen: \(Self.cbErrorName(code)).")
+        self.peripheral = nil
+        if wantToConnect && !userDisconnected {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self, self.connState == .disconnected, !self.userDisconnected else { return }
+                self.connect()
+            }
+        }
     }
 
     func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
-        // App restored by iOS in background — resume scanning
+        // App von iOS im Hintergrund wiederhergestellt — Verbindung übernehmen
         if let peripherals = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral],
            let p = peripherals.first {
+            addLog("Zustand wiederhergestellt (\(p.state == .connected ? "verbunden" : "nicht verbunden")).")
+            wantToConnect = true
             self.peripheral = p
             p.delegate = self
-            central.connect(p, options: nil)
+            if p.state == .connected {
+                connState = .connecting
+                p.discoverServices([NUS_SERVICE])
+            } else {
+                connState = .connecting
+                central.connect(p, options: connectOptions)
+            }
         }
     }
 
-    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+    // Variante mit isReconnecting (iOS 17+): ersetzt das alte didDisconnectPeripheral
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
+                        timestamp: CFAbsoluteTime, isReconnecting: Bool, error: Error?) {
+        // Veraltete Meldung für ein anderes Peripheral ignorieren
+        if let cur = self.peripheral, cur !== peripheral { return }
+        if self.peripheral == nil && connState == .scanning { return }
+
+        let reason: String
+        if let e = error as NSError? {
+            reason = "Code \(e.code) \(Self.cbErrorName(e.code))"
+        } else {
+            reason = "von App getrennt"
+        }
+        addLog("Getrennt: \(reason)\(isReconnecting ? " → iOS verbindet automatisch neu" : "")")
+
         stopTimers()
         rxChar = nil
-        self.peripheral = nil
         // Lief eine Fahrt? Dann nach dem Reconnect weiterfahren.
         // Gilt für Timeout-Signale UND spontane BLE-Abbrüche.
         if moving != .none && !userDisconnected { resumeDir = moving }
-        DispatchQueue.main.async {
-            self.connState = .disconnected
-            self.moving = .none
-            self.initDone = false
-            self.initStarted = false
-            self.initIndex = 0
+        moving = .none
+        initDone = false
+        initStarted = false
+        initIndex = 0
+        flushLogs()
+
+        if userDisconnected {
+            self.peripheral = nil
+            connState = .disconnected
+            return
         }
-        addLog("Getrennt.")
-        // Auto-reconnect nach 1.5 Sekunden
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+
+        if isReconnecting {
+            // iOS hält die Verbindung im System offen und ruft didConnect, sobald der Sitz wieder da ist.
+            self.peripheral = peripheral
+            connState = .connecting
+            // Fallback: falls das System nach 6 s nicht neu verbunden hat → klassisch scannen
+            reconnectFallback?.cancel()
+            let w = DispatchWorkItem { [weak self] in
+                guard let self, self.connState == .connecting, !self.initDone, !self.userDisconnected else { return }
+                self.addLog("System-Reconnect zu langsam – starte Scan.")
+                if let p = self.peripheral { self.central.cancelPeripheralConnection(p) }
+                self.peripheral = nil
+                self.connState = .disconnected
+                self.connect()
+            }
+            reconnectFallback = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: w)
+            return
+        }
+
+        self.peripheral = nil
+        connState = .disconnected
+        // Auto-reconnect nach 0,5 Sekunden (direkt zum bekannten Sitz, s. connect())
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             guard let self = self else { return }
             guard self.connState == .disconnected else { return }
             guard self.central.state == .poweredOn else { return }
@@ -566,21 +853,21 @@ class TurnyBLEManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         }
     }
 
+    // MARK: CBPeripheralDelegate
+
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         if let e = error { addLog("Service-Fehler: \(e.localizedDescription)") }
         let count = peripheral.services?.count ?? 0
-        DispatchQueue.main.async { self.diagServices = count }
+        diagServices = count
         addLog("Services: \(count)")
         peripheral.services?.filter { $0.uuid == NUS_SERVICE }.forEach {
-            peripheral.discoverCharacteristics([NUS_RX, NUS_TX,
-                CBUUID(string: "0000"), CBUUID(string: "FFF0")], for: $0)
             peripheral.discoverCharacteristics(nil, for: $0)
         }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         guard let chars = service.characteristics else { return }
-        DispatchQueue.main.async { self.diagChars = chars.count }
+        diagChars = chars.count
         addLog("Chars: \(chars.count)")
         for c in chars {
             if c.uuid == NUS_RX {
@@ -592,15 +879,14 @@ class TurnyBLEManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                     writeType = .withResponse
                 }
                 let wt = (writeType == .withoutResponse) ? "ohne" : "mit"
-                DispatchQueue.main.async { self.diagWriteType = wt }
+                diagWriteType = wt
                 addLog("RX write-type: \(wt) Antwort")
             }
             if c.uuid == NUS_TX { peripheral.setNotifyValue(true, for: c) }
         }
         // Only start init once, after we have rxChar
         guard rxChar != nil, !initDone else { return }
-        // Don't set initDone=true yet - it's set when init sequence completes
-        DispatchQueue.main.async { self.connState = .connected }
+        // connState wird erst nach abgeschlossener Init auf .connected gesetzt
         sendInitSequence()
     }
 
@@ -610,11 +896,11 @@ class TurnyBLEManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         if let val = characteristic.value {
-            DispatchQueue.main.async { self.diagRecv += 1 }
-            addLog("← \(val.hex)")
-            // Segment-Ende: 0x1200 in Response-Bytes 20-21 → seq zurücksetzen
+            recvCount += 1
             let hex = val.hex
-            if hex.count >= 42 {
+            addLog("← \(hex)", ui: false)
+            // Segment-Ende: 0x1200 in Response-Bytes 20-21
+            if hex.count >= 46 {
                 let posBytes = String(hex[hex.index(hex.startIndex, offsetBy: 42)..<hex.index(hex.startIndex, offsetBy: 46)])
                 if posBytes == "1200" {
                     // seq läuft weiter - kein Reset
@@ -624,22 +910,30 @@ class TurnyBLEManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             // Segment-Ende-Signale: disconnect/reconnect mit Resume
             if hex.hasPrefix("0d1d77ff") || hex.hasPrefix("0decf0ca") ||
                hex.hasPrefix("0d3181d7") || hex.hasPrefix("0d5491cb") {
-                if self.moving != .none {
+                if moving != .none {
                     // Endposition: Balken am Anschlag (zeitbasiert)
-                    let atEnd = (self.moving == .in && self.seatPosition >= 0.98) ||
-                                (self.moving == .out && self.seatPosition <= 0.02)
+                    let atEnd = (moving == .in && seatPosition >= 0.98) ||
+                                (moving == .out && seatPosition <= 0.02)
                     if atEnd {
-                        // Endposition erreicht: Bewegung beenden, Verbindung neu aufbauen
-                        DispatchQueue.main.async {
-                            self.positionTimer?.invalidate(); self.positionTimer = nil
-                            self.seatPosition = (self.moving == .in) ? 1.0 : 0.0
-                            self.moving = .none
-                            self.addLog("Endposition erreicht.")
-                            self.disconnect()
+                        // Endposition erreicht: Bewegung beenden
+                        positionTimer?.invalidate(); positionTimer = nil
+                        let wasOut = (moving == .out)   // Rein-Button: Sitz fährt ins Auto
+                        seatPosition = (moving == .in) ? 1.0 : 0.0
+                        moving = .none
+                        if wasOut {
+                            // Sitz ist drin → Verbindung beenden, nicht automatisch neu verbinden
+                            addLog("Endposition erreicht – Sitz ist drin, Verbindung beendet.")
+                            disconnect(byUser: true)
+                            seatPosition = 0.0
+                        } else {
+                            // Sitz ist draußen → neu verbinden, damit man wieder reinfahren kann
+                            addLog("Endposition erreicht – Sitz ist draußen.")
+                            disconnect()
                         }
                     } else {
                         // Segment-Ende: didDisconnect merkt sich die Richtung und fährt weiter
-                        DispatchQueue.main.async { self.disconnect() }
+                        addLog("Segment-Ende-Signal → Reconnect mit Resume.")
+                        disconnect()
                     }
                 }
                 return
